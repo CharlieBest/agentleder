@@ -167,12 +167,13 @@ export async function renderReportPdf(report: Report): Promise<Uint8Array> {
   const available = H - 2 * M - FOOTER_H;
 
   // Fit to one page: shrink lists first, then drop the cheapest sessions.
+  // Files matter most to a client reader, so commands are dropped first.
   const levels: Omit<Limits, "sessions">[] = [
     { files: 12, commands: 8, commits: 4 },
-    { files: 8, commands: 5, commits: 3 },
-    { files: 5, commands: 3, commits: 2 },
-    { files: 3, commands: 2, commits: 1 },
-    { files: 2, commands: 1, commits: 0 },
+    { files: 8, commands: 4, commits: 3 },
+    { files: 6, commands: 2, commits: 2 },
+    { files: 4, commands: 0, commits: 2 },
+    { files: 3, commands: 0, commits: 1 },
     { files: 0, commands: 0, commits: 0 },
   ];
   let chosen: { ops: Op[] } | null = null;

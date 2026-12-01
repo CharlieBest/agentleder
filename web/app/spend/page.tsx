@@ -38,7 +38,7 @@ export default async function SpendPage() {
 
       {recentBlock && (
         <div role="alert" className="rounded border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-          <div className="font-semibold">Requests are being blocked</div>
+          <div className="font-semibold">{recentBlock.reason.includes("monthly ceiling") ? "Requests are being blocked" : "A session hit its spending ceiling"}</div>
           <p className="mt-1">{recentBlock.reason}</p>
           <p className="mt-1 text-xs opacity-75">Last block {fmtTime(recentBlock.at)}</p>
         </div>

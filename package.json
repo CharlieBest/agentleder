@@ -12,16 +12,25 @@
     "node": ">=20.19"
   },
   "scripts": {
-    "setup": "npm install && npm run db:generate && npm run db:push",
-    "db:generate": "npm run db:generate -w shared",
-    "db:push": "npm run db:push -w shared",
+    "setup": "npm install && tsx scripts/setup.ts",
+    "start": "tsx scripts/start.ts",
+    "demo": "tsx scripts/demo.ts",
+    "seed": "tsx scripts/seed.ts",
     "proxy": "npm run start -w proxy",
     "web": "npm run dev -w web",
+    "agentledger": "node bin/agentledger.mjs",
+    "db:generate": "npm run db:generate -w shared",
+    "db:push": "npm run db:push -w shared",
     "test": "npm run test -w shared -w proxy",
-    "typecheck": "npm run typecheck --workspaces",
-    "agentledger": "node bin/agentledger.mjs"
+    "typecheck": "npm run typecheck --workspaces && tsc -p scripts --noEmit"
   },
   "bin": {
     "agentledger": "bin/agentledger.mjs"
+  },
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
   }
 }
