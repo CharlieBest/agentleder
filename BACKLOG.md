@@ -11,3 +11,6 @@ Deferred ideas. Not in v1 unless a phase requires it.
 - Session detail: "Sync from GitHub now" button (web currently doesn't hold the token).
 - Read GitHub commit file lists past the first 300 files (paginated).
 - Hooks for other harnesses (Cursor, Aider, Codex CLI) once their hook payloads are documented.
+- Option to fail closed when the guardrail check errors.
+- Warn (not block) at a configurable % of the ceiling, e.g. desktop notification at 80%.
+- Count input tokens exactly before forwarding (free count_tokens endpoint) for a tighter estimate, at the cost of an extra round-trip.

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { loadPricing } from "@agentledger/shared";
+import { getDb, loadPricing } from "@agentledger/shared";
 import { AutoRefresh } from "./auto-refresh";
 import { Filters } from "./filters";
 import { StatusDot } from "./status-dot";
@@ -16,6 +16,11 @@ export default async function ActivityPage({ searchParams }: { searchParams: Sea
   const agent = sp.agent ?? "";
   const [rows, agents] = await Promise.all([loadSessionRows({ sinceMs: WINDOWS[windowKey], agent: agent || undefined }), distinctAgents()]);
   const fx = loadPricing().fx;
+  const lastBlock = await getDb().apiRequest.findFirst({
+    where: { blocked: true, createdAt: { gte: new Date(Date.now() - 3600e3) } },
+    orderBy: { createdAt: "desc" },
+    select: { blockReason: true, createdAt: true },
+  });
 
   const groups = new Map<string, SessionRow[]>();
   for (const r of rows) {
@@ -37,6 +42,15 @@ export default async function ActivityPage({ searchParams }: { searchParams: Sea
         </div>
         <Filters agents={agents} agent={agent} window={windowKey} />
       </div>
+
+      {lastBlock && (
+        <div role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+          <span className="font-semibold">Blocked {fmtAgo(lastBlock.createdAt)}:</span> {lastBlock.blockReason}{" "}
+          <Link href="/spend" className="underline">
+            Spend &amp; guardrails
+          </Link>
+        </div>
+      )}
 
       {rows.length === 0 && (
         <div className="rounded border border-dashed border-stone-300 p-8 text-center text-sm text-stone-500 dark:border-stone-700">

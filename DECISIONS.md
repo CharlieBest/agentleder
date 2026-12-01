@@ -24,3 +24,9 @@ Choices with no obvious answer, one line of reasoning each.
 - **GitHub contract read from GitHub's official OpenAPI description (@octokit/openapi 24.0.0).** docs.github.com was unreachable from the build environment; the spec is the same source the docs are generated from, and live responses confirmed the API version and permissions.
 - **A request whose session tag has no session row creates one.** Plain `ANTHROPIC_BASE_URL` users still get Panel 1, just without folder/branch/files.
 - **Liveness: live = heartbeat in last 2 min, idle = no heartbeat but not ended, ended = wrapper reported exit.**
+- **Ceilings are set in the display currency (GBP) and compared against USD costs converted with `fx.usdToDisplay`.** The buyer budgets in pounds; the conversion rate is explicit and editable.
+- **"Projected spend" for blocking = spent + in-flight + this request's worst-case output (max_tokens x output price) + its likely input (the session's previous request's input cost).** A month-end run-rate projection would hard-stop agents on day one; it's shown in the UI as information only.
+- **Blocked requests return 400 `invalid_request_error` with `x-should-retry: false`.** That is how Anthropic itself reports a spend limit you set, so agents surface the message instead of retrying (https://platform.claude.com/docs/en/api/errors).
+- **Guardrail checks are serialized and reserve their estimate until the request finishes.** Without it, parallel subagents could each pass the check and jointly overshoot.
+- **If the guardrail check itself errors, the request is allowed and logged loudly (fail open).** A DB hiccup shouldn't silently stop every agent; revisit if users prefer fail-closed.
+- **Spend period resets on a configurable day of month (1-28), local midnight.** Matches card billing cycles; 29-31 avoided so every month has the day.

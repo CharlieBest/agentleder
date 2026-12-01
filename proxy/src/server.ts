@@ -6,7 +6,7 @@
 import "./env";
 import http from "node:http";
 import {
-  applyIngestEvent, computeCostUsd, getDb, parseIngestEvent, recordClaudeCodeHook, syncSessionGitHub,
+  agentFromUserAgent, applyIngestEvent, checkGuardrails, computeCostUsd, requestFactsFromBody, getDb, parseIngestEvent, recordClaudeCodeHook, syncSessionGitHub,
   touchSessionFromRequest, type NormalizedUsage,
 } from "@agentledger/shared";
 import { forwardToAnthropic } from "./providers/anthropic";
@@ -58,6 +58,25 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     if (!res.writableFinished) abort.abort();
   });
 
+  // ---- Guardrails: decide before anything is sent upstream ----
+  let reservation: Reservation | null = null;
+  if (billable) {
+    const decision = await guard(target.sessionTag, target.repoTag, req.headers["user-agent"] || null, body);
+    if (!decision.allowed) {
+      // Mirrors Anthropic's own spend-limit response (400 invalid_request_error) with
+      // x-should-retry: false so SDKs and agents stop instead of retrying.
+      // https://platform.claude.com/docs/en/api/errors
+      res.writeHead(400, { "content-type": "application/json", "x-should-retry": "false" });
+      res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: decision.reason }, request_id: null }));
+      console.warn(`[agentledger] BLOCKED (${decision.scope}) ${decision.reason}`);
+      await logRequest({ method, path: target.pathAndQuery, sessionTag: target.sessionTag, repoTag: target.repoTag,
+        userAgent: req.headers["user-agent"] || null, status: 400, streamed: false, requestId: null, error: null, usage: null,
+        durationMs: Date.now() - started, blockReason: decision.reason, model: requestFactsFromBody(body).model });
+      return;
+    }
+    reservation = decision.reservation;
+  }
+
   let usage: NormalizedUsage | null = null;
   let status: number | null = null;
   let streamed = false;
@@ -108,14 +127,64 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   }
 
   if (!billable) return;
-  await logRequest({ method, path: target.pathAndQuery, sessionTag: target.sessionTag, repoTag: target.repoTag,
-    userAgent: req.headers["user-agent"] || null, status, streamed, requestId, error, usage, durationMs: Date.now() - started });
+  try {
+    await logRequest({ method, path: target.pathAndQuery, sessionTag: target.sessionTag, repoTag: target.repoTag,
+      userAgent: req.headers["user-agent"] || null, status, streamed, requestId, error, usage, durationMs: Date.now() - started });
+  } finally {
+    reservation?.release();
+  }
+}
+
+// ---- In-flight reservations, so concurrent requests can't jointly overshoot a ceiling ----
+interface Reservation { release(): void }
+let pendingGlobalUsd = 0;
+const pendingBySession = new Map<string, number>();
+let gate: Promise<unknown> = Promise.resolve();
+
+type Guarded = { allowed: true; reservation: Reservation } | { allowed: false; scope: string; reason: string };
+
+function guard(sessionId: string | null, repo: string | null, userAgent: string | null, body: Buffer): Promise<Guarded> {
+  // Serialize check+reserve: each decision sees every earlier request's reservation.
+  const run = gate.then(async (): Promise<Guarded> => {
+    const facts = requestFactsFromBody(body);
+    const sess = sessionId ? await getDb().session.findUnique({ where: { id: sessionId }, select: { agent: true, repo: true } }) : null;
+    const d = await checkGuardrails(
+      { sessionId, repo: sess?.repo ?? repo, agent: sess?.agent ?? agentFromUserAgent(userAgent).agent ?? null, ...facts },
+      { globalUsd: pendingGlobalUsd, sessionUsd: sessionId ? pendingBySession.get(sessionId) ?? 0 : 0 },
+    );
+    if (!d.allowed) return { allowed: false, scope: d.scope, reason: d.reason };
+    const est = d.estimateUsd;
+    pendingGlobalUsd += est;
+    if (sessionId) pendingBySession.set(sessionId, (pendingBySession.get(sessionId) ?? 0) + est);
+    let released = false;
+    return {
+      allowed: true,
+      reservation: {
+        release() {
+          if (released) return;
+          released = true;
+          pendingGlobalUsd = Math.max(0, pendingGlobalUsd - est);
+          if (sessionId) {
+            const left = (pendingBySession.get(sessionId) ?? 0) - est;
+            if (left > 1e-12) pendingBySession.set(sessionId, left);
+            else pendingBySession.delete(sessionId);
+          }
+        },
+      },
+    };
+  });
+  gate = run.catch(() => undefined);
+  return run.catch((e) => {
+    // Fail closed would stop all agents if the DB hiccups; fail open but say so loudly.
+    console.error("[agentledger] guardrail check failed, allowing request:", (e as Error).message);
+    return { allowed: true as const, reservation: { release() {} } };
+  });
 }
 
 async function logRequest(r: {
   method: string; path: string; sessionTag: string | null; repoTag: string | null; userAgent: string | null;
   status: number | null; streamed: boolean; requestId: string | null; error: string | null;
-  usage: NormalizedUsage | null; durationMs: number;
+  usage: NormalizedUsage | null; durationMs: number; blockReason?: string; model?: string | null;
 }): Promise<void> {
   if (r.sessionTag) {
     try {
@@ -128,7 +197,9 @@ async function logRequest(r: {
   const u = r.usage;
   // A failed request that reports no model and no tokens produced nothing billable.
   const noUsage = !u || (!u.model && u.inputTokens === 0 && u.outputTokens === 0);
-  const cost = noUsage && (r.status === null || r.status >= 400)
+  const cost = r.blockReason
+    ? { costUsd: 0, pricingVersion: null, note: "blocked by AgentLedger, not sent to provider" }
+    : noUsage && (r.status === null || r.status >= 400)
     ? { costUsd: 0, pricingVersion: null, note: "error response, no usage reported" }
     : u ? computeCostUsd(u) : null;
   try {
@@ -140,7 +211,9 @@ async function logRequest(r: {
         sessionTag: r.sessionTag,
         repoTag: r.repoTag,
         userAgent: r.userAgent,
-        model: u?.model ?? null,
+        model: u?.model ?? r.model ?? null,
+        blocked: !!r.blockReason,
+        blockReason: r.blockReason ?? null,
         statusCode: r.status,
         streamed: r.streamed,
         upstreamRequestId: r.requestId,

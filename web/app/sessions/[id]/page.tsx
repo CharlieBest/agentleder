@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getDb, loadPricing } from "@agentledger/shared";
+import { getDb, getSettings, loadPricing } from "@agentledger/shared";
+import { saveSessionCeiling } from "../../spend/actions";
 import { AutoRefresh } from "../../auto-refresh";
 import { StatusDot } from "../../status-dot";
 import { loadSessionRows } from "../../../lib/activity";
@@ -23,6 +24,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     db.sessionEvent.groupBy({ by: ["kind"], where: { sessionId }, _count: { _all: true } }),
   ]);
   const fx = loadPricing().fx;
+  const settings = await getSettings();
   const s = row.session;
   const end = s.endedAt ?? s.lastHeartbeatAt;
   const count = (k: string) => counts.find((c) => c.kind === k)?._count._all ?? 0;
@@ -69,6 +71,22 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           </div>
         ))}
       </dl>
+
+      <form action={saveSessionCeiling} className="flex flex-wrap items-end gap-3 rounded border border-stone-200 p-3 text-sm dark:border-stone-800">
+        <input type="hidden" name="sessionId" value={s.id} />
+        <label>
+          <span className="block text-stone-500">Session ceiling ({settings.currency})</span>
+          <input
+            name="ceiling"
+            inputMode="decimal"
+            defaultValue={s.ceiling ?? ""}
+            placeholder={settings.defaultSessionCeiling !== null ? `default ${settings.defaultSessionCeiling}` : "none"}
+            className="num mt-1 w-32 rounded border border-stone-300 bg-white px-2 py-1 dark:border-stone-700 dark:bg-stone-900"
+          />
+        </label>
+        <button className="rounded bg-stone-900 px-3 py-1.5 font-medium text-white hover:bg-stone-700 dark:bg-stone-100 dark:text-stone-900">Set</button>
+        <span className="text-xs text-stone-500">Requests that would push this session past it are refused. Empty = use the default.</span>
+      </form>
 
       <section>
         <h2 className="mb-2 font-semibold">

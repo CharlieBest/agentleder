@@ -106,3 +106,38 @@ Optional: run `npm link` in the AgentLedger checkout so the command is just `age
 2. With the hooks installed, edits and `Bash` commands should appear as "agent edit" on the session page.
 3. Push a commit during a session: within 5 minutes, or at exit, it should appear under "Commits on GitHub".
 4. Start one session in a subfolder and check the folder column.
+
+## Phase 3: Guardrails (2026-12-01)
+
+### Built
+- `Settings` (a single row): monthly ceiling, default per-session ceiling, and reset day (1-28). `Session.ceiling` overrides the default for one session. Amounts are in £ (the display currency).
+- **Hard stop in the proxy**, before anything is forwarded. A request is refused if this period's spend, plus requests in flight, plus this request's estimate would exceed the ceiling. The estimate is the request's maximum output cost (max_tokens × output price) plus the input cost of the session's previous request on the same model. Checks run one at a time and hold back their estimate until the request finishes, so parallel agents can't jointly overshoot.
+- **Blocked response**: `400 invalid_request_error` with `x-should-retry: false`, the same way Anthropic reports a spend limit. The message names the agent, repo and session, gives spent / in flight / estimate, the largest spender this period, the reset date, and where to raise the ceiling. Each block is logged as a request with `blocked=true`, $0 cost, and the reason.
+- **Panel 2** at `/spend`:
+  - spent vs ceiling with a progress bar, and a run-rate projection to the end of the period
+  - period dates and reset date
+  - guardrail settings form
+  - spend per day, agent, repo, provider, model and top sessions
+  - recent blocks
+  - CSV export (`/spend/export`, with optional `?from=&to=`)
+- Block banners on Spend and Activity, a per-session ceiling form on the session page, and blocked requests marked on `/requests`.
+- 6 new tests (period boundaries, threshold maths, request parsing, run rate), 21 in total.
+
+### Acceptance, verified here
+On a fresh DB I set a **£2** ceiling through the UI form. A session from `agentledger run --agent claude-code` in a repo with origin `CharlieBest/agentleder` spent **£1.90**: one opus 5.5 request with 120,253 output tokens = $2.40506 at 0.79. The next request (max_tokens 32,000, Claude Code-sized) was refused without being forwarded:
+> 400 · x-should-retry: false · "AgentLedger blocked this request from claude-code in CharlieBest/agentleder (session ceiling-test): monthly ceiling £2.00 would be exceeded. Spent £1.90 this period + up to £0.51 for this request. Largest spender this period: claude-code in CharlieBest/agentleder (£1.90). Resets 2027-01-01. Raise the ceiling at http://127.0.0.1:3000/spend."
+
+A per-session ceiling of £0.10 (set through the session page) blocked a 32k request in that session the same way. CSV export returns one row per request, blocked ones included.
+
+### Important for your manual test
+Blocking is based on what the next request *could* cost. At £1.90, a tiny request (e.g. max_tokens 100 on Haiku) still goes through, because it can't push spend past £2. Claude Code requests set large max_tokens, so they are blocked, as in the acceptance run above. If you test with curl, use a realistic `max_tokens`.
+
+### Uncertain
+- How Claude Code shows a 400 from the proxy to you. It should print the message; please check.
+- The estimate can under-count input for the first request of a session, because there's no previous request to base it on.
+
+### Test manually
+1. Set a ceiling just above your current spend, then run `agentledger run -- claude` and ask for something. You should get a block message naming claude-code and your repo, and a banner on `/spend`.
+2. Raise the ceiling: the next request should go through immediately, with no proxy restart.
+3. Set a session ceiling on a running session's page.
+4. Export the CSV and open it in a spreadsheet.

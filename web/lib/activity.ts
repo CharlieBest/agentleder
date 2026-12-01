@@ -36,11 +36,11 @@ export async function loadSessionRows(where: { sinceMs?: number; agent?: string;
   const [sums, unpriced, files] = await Promise.all([
     db.apiRequest.groupBy({
       by: ["sessionTag"],
-      where: { sessionTag: { in: ids } },
+      where: { sessionTag: { in: ids }, blocked: false },
       _sum: { inputTokens: true, outputTokens: true, cacheWrite5mTokens: true, cacheWrite1hTokens: true, cacheReadTokens: true, costUsd: true },
       _count: { _all: true },
     }),
-    db.apiRequest.groupBy({ by: ["sessionTag"], where: { sessionTag: { in: ids }, costUsd: null }, _count: { _all: true } }),
+    db.apiRequest.groupBy({ by: ["sessionTag"], where: { sessionTag: { in: ids }, costUsd: null, blocked: false }, _count: { _all: true } }),
     db.fileTouch.findMany({ where: { sessionId: { in: ids } }, orderBy: { path: "asc" } }),
   ]);
 

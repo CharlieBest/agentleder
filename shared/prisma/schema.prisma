@@ -40,6 +40,9 @@ model ApiRequest {
   speed                 String?
   inferenceGeo          String?
   serviceTier           String?
+  // Guardrails: set when the proxy refused the request (never forwarded)
+  blocked               Boolean   @default(false)
+  blockReason           String?
   // Cost, computed from config/pricing.json at write time
   costUsd               Float?
   pricingVersion        String?
@@ -67,6 +70,7 @@ model Session {
   lastHeartbeatAt     DateTime        @default(now())
   endedAt             DateTime?
   exitCode            Int?
+  ceiling             Float? // per-session spend ceiling, in Settings.currency; null = use Settings.defaultSessionCeiling
   githubUrl           String?
   githubDefaultBranch String?
   githubPrivate       Boolean?
@@ -120,4 +124,15 @@ model SessionCommit {
   files      String // JSON array of { path, status }
 
   @@unique([sessionId, sha])
+}
+
+/// Singleton (id = 1) guardrail settings. Amounts are in `currency` (the fx.displayCurrency
+/// from config/pricing.json at the time they were saved).
+model Settings {
+  id                    Int      @id @default(1)
+  currency              String   @default("GBP")
+  monthlyCeiling        Float? // null = no global ceiling
+  defaultSessionCeiling Float? // null = no per-session ceiling unless set on the session
+  resetDay              Int      @default(1) // day of month the spend period resets (1-28)
+  updatedAt             DateTime @updatedAt
 }

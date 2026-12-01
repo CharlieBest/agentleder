@@ -13,6 +13,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <span className="font-semibold tracking-tight">AgentLedger</span>
             <nav className="flex gap-4 text-sm">
               <Link href="/" className="hover:underline">Activity</Link>
+              <Link href="/spend" className="hover:underline">Spend</Link>
               <Link href="/requests" className="hover:underline">Requests</Link>
             </nav>
             <span className="ml-auto text-xs text-stone-500">local · 127.0.0.1</span>

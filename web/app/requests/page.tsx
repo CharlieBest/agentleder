@@ -88,6 +88,8 @@ export default async function RequestsPage() {
                     <span className={r.statusCode && r.statusCode < 400 ? "text-emerald-600" : "text-red-600"}>
                       {r.statusCode ?? "—"}
                     </span>
+                    {r.blocked && <div className="text-xs font-medium text-red-600">blocked</div>}
+                    {r.blockReason && <div className="max-w-md text-xs text-red-700 dark:text-red-400">{r.blockReason}</div>}
                     {r.error && <div className="text-xs text-red-600">{r.error}</div>}
                   </td>
                 </tr>
