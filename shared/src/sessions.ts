@@ -22,8 +22,14 @@ export type IngestEvent =
       repoRoot?: string;
       startSha?: string;
     }
-  | { type: "session.heartbeat"; sessionId: string; branch?: string; files?: FileChange[]; localCommits?: string[] }
-  | { type: "session.end"; sessionId: string; branch?: string; exitCode?: number | null; files?: FileChange[]; localCommits?: string[] };
+  | { type: "session.heartbeat"; sessionId: string; branch?: string; files?: FileChange[]; localCommits?: string[]; commits?: LocalCommitInfo[] }
+  | { type: "session.end"; sessionId: string; branch?: string; exitCode?: number | null; files?: FileChange[]; localCommits?: string[]; commits?: LocalCommitInfo[] };
+
+export interface LocalCommitInfo {
+  sha: string;
+  message: string;
+  at: string;
+}
 
 const KINDS = new Set(["added", "modified", "deleted", "renamed"]);
 const str = (v: unknown, max = 1000): string | undefined => (typeof v === "string" && v.length > 0 ? v.slice(0, max) : undefined);
@@ -44,6 +50,15 @@ export function parseIngestEvent(body: unknown): IngestEvent | string {
   const localCommits = Array.isArray(b.localCommits)
     ? (b.localCommits as unknown[]).filter((s): s is string => typeof s === "string" && /^[0-9a-f]{7,64}$/.test(s)).slice(0, 1000)
     : undefined;
+  const commits = Array.isArray(b.commits)
+    ? (b.commits as unknown[]).flatMap((c) => {
+        const o = c as Record<string, unknown>;
+        const sha = str(o?.sha, 64);
+        if (!sha || !/^[0-9a-f]{7,64}$/.test(sha)) return [];
+        const at = str(o.at, 40);
+        return [{ sha, message: str(o.message, 1000) ?? "", at: at && !Number.isNaN(Date.parse(at)) ? at : new Date().toISOString() }];
+      }).slice(0, 500)
+    : undefined;
   switch (b.type) {
     case "session.start":
       return {
@@ -52,9 +67,9 @@ export function parseIngestEvent(body: unknown): IngestEvent | string {
         workdir: str(b.workdir), repoRoot: str(b.repoRoot), startSha: str(b.startSha, 64),
       };
     case "session.heartbeat":
-      return { type: "session.heartbeat", sessionId, branch: str(b.branch, 300), files, localCommits };
+      return { type: "session.heartbeat", sessionId, branch: str(b.branch, 300), files, localCommits, commits };
     case "session.end":
-      return { type: "session.end", sessionId, branch: str(b.branch, 300), exitCode: typeof b.exitCode === "number" ? b.exitCode : null, files, localCommits };
+      return { type: "session.end", sessionId, branch: str(b.branch, 300), exitCode: typeof b.exitCode === "number" ? b.exitCode : null, files, localCommits, commits };
     default:
       return `unknown event type '${String(b.type)}'`;
   }
@@ -107,6 +122,14 @@ export async function applyIngestEvent(ev: IngestEvent): Promise<string> {
     },
   });
   if (ev.files) await upsertFiles(ev.sessionId, ev.files, "git", now);
+  for (const c of ev.commits ?? []) {
+    // Local commits have no URL until GitHub sync sees them pushed; that sync fills `url` and files.
+    await db.sessionCommit.upsert({
+      where: { sessionId_sha: { sessionId: ev.sessionId, sha: c.sha } },
+      create: { sessionId: ev.sessionId, sha: c.sha, message: c.message, authoredAt: new Date(c.at), url: "", files: "[]" },
+      update: { message: c.message },
+    });
+  }
   if (ev.type === "session.end") {
     await db.sessionEvent.create({ data: { sessionId: ev.sessionId, kind: "end", at: now, data: JSON.stringify({ exitCode: ev.exitCode ?? null }) } });
   }

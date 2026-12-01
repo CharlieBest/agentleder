@@ -141,3 +141,30 @@ Blocking is based on what the next request *could* cost. At £1.90, a tiny reque
 2. Raise the ceiling: the next request should go through immediately, with no proxy restart.
 3. Set a session ceiling on a running session's page.
 4. Export the CSV and open it in a spreadsheet.
+
+## Phase 4: Report (2026-12-01)
+
+### Built
+- `shared/src/report.ts`: builds a report for a repo and date range. It includes every session that overlaps the range, with agent, branch, folder, time span and duration, cost, files changed (and how), commands run (from Claude Code hooks), commits, and requests stopped by the spending limit. It also writes the plain-English sentences shared by the HTML and the PDF.
+- `shared/src/report-pdf.ts`: an **A4 single-page PDF** built with pdf-lib, so no browser is needed. It always fits on one page: lists are shortened first ("and 12 more"), then the cheapest sessions are summarised in one line with their total cost. Non-WinAnsi characters (emoji, arrows) are replaced rather than crashing the render.
+- **Panel 3** at `/report`: choose the repo, from and to dates (default: the last 7 days). It shows an HTML preview, and **Download PDF** calls `/report/pdf?repo=&from=&to=`.
+- The wrapper now also sends local commit subjects, so unpushed work appears in reports. GitHub sync adds the link once a commit is pushed.
+- 2 new test cases: the one-page guarantee for an empty report, a one-session report and a 40-session × 60-file report with emoji, plus the exact wording of a session sentence. 23 tests in total.
+
+### Acceptance, verified here
+I exported the PDF for `CharlieBest/agentleder` covering four sessions recorded through the real wrapper, proxy and hook path (against a mock Anthropic). `pdfinfo` reports **Pages: 1, A4**. On the rendered page:
+- **Headline:** "4 agent sessions by Claude Code … 4 files changed, 3 commands run, 1 commit saved. Total AI cost £2.01."
+- **Key figures:** sessions, working time, files changed and AI cost.
+- **One paragraph per session**, e.g. "Claude Code worked in the packages/billing folder on the "main" branch for under a minute: 2 files changed, 1 command run, 1 commit saved. Cost £0.04." File paths, commands and "Saved d465c32: feat: invoice module" follow in small type.
+- **Footer:** explains where the cost comes from (Anthropic list prices, price-table date, exchange rate).
+
+### Skipped
+- Branding (out of scope for v1). Logged in BACKLOG.
+
+### Uncertain
+- Whether "commands" from a long session are meaningful to a client. Only the first few appear in the PDF; all of them are in the preview.
+- Characters outside WinAnsi appear as "?" in the PDF (BACKLOG: embed a Unicode font).
+
+### Test manually
+1. After a real Claude Code session, open `/report`, pick the repo and today, and download the PDF. Would you send it to a client as-is?
+2. Pick a range with many sessions and check it's still one page, with the "Plus N smaller sessions" line.

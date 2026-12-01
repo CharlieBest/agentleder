@@ -126,3 +126,20 @@ export async function currentBranch(root: string): Promise<string | null> {
   const b = await tryGit(root, ["rev-parse", "--abbrev-ref", "HEAD"]);
   return b && b !== "HEAD" ? b : null;
 }
+
+export interface LocalCommit {
+  sha: string;
+  message: string;
+  at: string;
+}
+
+/** Commits on HEAD since the session started, with subject line and author date. */
+export async function commitDetailsSince(root: string, startSha: string | null): Promise<LocalCommit[]> {
+  const range = startSha ? [`${startSha}..HEAD`] : ["HEAD"];
+  const out = await tryGit(root, ["log", "--max-count=200", "--format=%H%x1f%s%x1f%aI", ...range]);
+  if (!out) return [];
+  return out.split("\n").filter(Boolean).map((l) => {
+    const [sha, message, at] = l.split("\x1f");
+    return { sha, message, at };
+  });
+}

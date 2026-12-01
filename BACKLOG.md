@@ -14,3 +14,6 @@ Deferred ideas. Not in v1 unless a phase requires it.
 - Option to fail closed when the guardrail check errors.
 - Warn (not block) at a configurable % of the ceiling, e.g. desktop notification at 80%.
 - Count input tokens exactly before forwarding (free count_tokens endpoint) for a tighter estimate, at the cost of an extra round-trip.
+- Report branding (logo, client name, custom footer) — v1 explicitly has none.
+- Multi-page "full detail" PDF variant.
+- Non-Latin characters in the PDF (standard Helvetica is WinAnsi-only; others are shown as "?"). Embed a Unicode font.

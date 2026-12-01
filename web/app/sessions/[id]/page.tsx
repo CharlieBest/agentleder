@@ -114,15 +114,19 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
       {commits.length > 0 && (
         <section>
-          <h2 className="mb-2 font-semibold">Commits on GitHub</h2>
+          <h2 className="mb-2 font-semibold">Commits</h2>
           <ul className="space-y-1 text-sm">
             {commits.map((c) => (
               <li key={c.sha} className="flex gap-3">
-                <a href={c.url} className="font-mono text-xs underline">
-                  {c.sha.slice(0, 7)}
-                </a>
+                {c.url ? (
+                  <a href={c.url} className="font-mono text-xs underline">
+                    {c.sha.slice(0, 7)}
+                  </a>
+                ) : (
+                  <span className="font-mono text-xs" title="not pushed to GitHub yet">{c.sha.slice(0, 7)}</span>
+                )}
                 <span>{c.message.split("\n")[0]}</span>
-                <span className="text-xs text-stone-500">{(JSON.parse(c.files) as unknown[]).length} files</span>
+                <span className="text-xs text-stone-500">{c.url ? `${(JSON.parse(c.files) as unknown[]).length} files on GitHub` : "local, not pushed"}</span>
               </li>
             ))}
           </ul>

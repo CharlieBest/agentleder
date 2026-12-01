@@ -30,3 +30,8 @@ Choices with no obvious answer, one line of reasoning each.
 - **Guardrail checks are serialized and reserve their estimate until the request finishes.** Without it, parallel subagents could each pass the check and jointly overshoot.
 - **If the guardrail check itself errors, the request is allowed and logged loudly (fail open).** A DB hiccup shouldn't silently stop every agent; revisit if users prefer fail-closed.
 - **Spend period resets on a configurable day of month (1-28), local midnight.** Matches card billing cycles; 29-31 avoided so every month has the day.
+- **PDF via pdf-lib with standard fonts, not a headless browser.** Pure JS, so nothing extra to install; HTML preview and PDF share one data builder and the same sentences.
+- **"Single page" is guaranteed by fitting, not by hoping.** The renderer shortens lists, then drops the cheapest sessions into a "Plus N smaller sessions, costing £x" line, never silently.
+- **Report language is plain English** ("Claude Code worked in the packages/billing folder for 42 min: 3 files changed, 2 commands run, 1 commit saved. Cost £0.84."); file paths and commands appear in small type as supporting detail.
+- **Local commits recorded from the wrapper with their subject line**, so the report lists work that hasn't been pushed yet; GitHub sync adds the link once it is.
+- **A session is in a report if it overlaps the date range** (started before the end, last active after the start).

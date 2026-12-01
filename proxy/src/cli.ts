@@ -11,7 +11,7 @@ import "./env";
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import path from "node:path";
-import { commitsSince, currentBranch, filesTouched, repoInfo, takeBaseline, type Baseline } from "./git";
+import { commitDetailsSince, currentBranch, filesTouched, repoInfo, takeBaseline, type Baseline } from "./git";
 
 const PORT = Number(process.env.AGENTLEDGER_PROXY_PORT || 8787);
 const PROXY = process.env.AGENTLEDGER_URL || `http://127.0.0.1:${PORT}`;
@@ -83,9 +83,11 @@ async function cmdRun(argv: string[]) {
   const snapshot = async () => {
     if (!baseline || !info) return {};
     try {
+      const commits = await commitDetailsSince(info.repoRoot, info.headSha);
       return {
         files: await filesTouched(baseline),
-        localCommits: await commitsSince(info.repoRoot, info.headSha),
+        localCommits: commits.map((c) => c.sha),
+        commits,
         branch: (await currentBranch(info.repoRoot)) ?? undefined,
       };
     } catch (e) {

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { commitsSince, filesTouched, parseGitHubRemote, repoInfo, takeBaseline } from "../src/git";
+import { commitDetailsSince, commitsSince, filesTouched, parseGitHubRemote, repoInfo, takeBaseline } from "../src/git";
 
 function repo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "al-git-"));
@@ -49,6 +49,10 @@ describe("filesTouched", () => {
       { path: "new.txt", kind: "added" },
     ]);
     expect((await commitsSince(info.repoRoot, info.headSha)).length).toBe(1);
+    const details = await commitDetailsSince(info.repoRoot, info.headSha);
+    expect(details).toHaveLength(1);
+    expect(details[0].message).toBe("edit a");
+    expect(Number.isNaN(Date.parse(details[0].at))).toBe(false);
 
     fs.writeFileSync(path.join(dir, "dirty.txt"), "edited again in session\n");
     expect((await filesTouched(base)).map((f) => f.path)).toContain("dirty.txt");
