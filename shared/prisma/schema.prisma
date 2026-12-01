@@ -1,0 +1,51 @@
+// AgentLedger schema. SQLite, local-first.
+// Docs consulted: Prisma ORM 7 (prisma-client generator + driver adapters).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// One HTTP request an agent sent through the proxy to a model provider.
+model ApiRequest {
+  id                    String    @id @default(cuid())
+  createdAt             DateTime  @default(now())
+  completedAt           DateTime?
+  provider              String // "anthropic"
+  method                String
+  path                  String
+  // Tags from the agent (AGENT_SESSION / AGENT_REPO), see proxy/src/tags.ts
+  sessionTag            String?
+  repoTag               String?
+  userAgent             String?
+  // Response facts
+  model                 String?
+  statusCode            Int?
+  streamed              Boolean   @default(false)
+  upstreamRequestId     String?
+  durationMs            Int?
+  error                 String?
+  // Usage, as reported by the provider
+  inputTokens           Int       @default(0)
+  outputTokens          Int       @default(0)
+  cacheWrite5mTokens    Int       @default(0)
+  cacheWrite1hTokens    Int       @default(0)
+  cacheReadTokens       Int       @default(0)
+  webSearchRequests     Int       @default(0)
+  speed                 String?
+  inferenceGeo          String?
+  serviceTier           String?
+  // Cost, computed from config/pricing.json at write time
+  costUsd               Float?
+  pricingVersion        String?
+  costNote              String?
+
+  @@index([createdAt])
+  @@index([sessionTag])
+  @@index([repoTag])
+}

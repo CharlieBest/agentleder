@@ -1,0 +1,23 @@
+{
+  "name": "agentledger",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Local-first control plane for AI coding agents",
+  "workspaces": [
+    "shared",
+    "proxy",
+    "web"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "setup": "npm install && npm run db:generate && npm run db:push",
+    "db:generate": "npm run db:generate -w shared",
+    "db:push": "npm run db:push -w shared",
+    "proxy": "npm run start -w proxy",
+    "web": "npm run dev -w web",
+    "test": "npm run test -w shared -w proxy",
+    "typecheck": "npm run typecheck --workspaces"
+  }
+}
