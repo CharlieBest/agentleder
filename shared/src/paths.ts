@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 /** Walk up from `start` to the monorepo root (the dir holding config/pricing.json). */
-export function findRepoRoot(start: string = process.cwd()): string {
+export function findRepoRoot(start: string = process.env.AGENTLEDGER_HOME || process.cwd()): string {
   let dir = path.resolve(start);
   for (;;) {
     if (fs.existsSync(path.join(dir, "config", "pricing.json")) && fs.existsSync(path.join(dir, "shared"))) return dir;

@@ -18,6 +18,10 @@
     "proxy": "npm run start -w proxy",
     "web": "npm run dev -w web",
     "test": "npm run test -w shared -w proxy",
-    "typecheck": "npm run typecheck --workspaces"
+    "typecheck": "npm run typecheck --workspaces",
+    "agentledger": "node bin/agentledger.mjs"
+  },
+  "bin": {
+    "agentledger": "bin/agentledger.mjs"
   }
 }

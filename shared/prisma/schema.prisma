@@ -49,3 +49,75 @@ model ApiRequest {
   @@index([sessionTag])
   @@index([repoTag])
 }
+
+/// One agent run. id is the AGENT_SESSION tag the agent's requests carry.
+model Session {
+  id                  String          @id
+  source              String // "wrapper" (agentledger run), "proxy" (first seen on a request), "hook"
+  agent               String? // e.g. "claude"
+  harness             String? // e.g. "claude-cli/2.1.300"
+  repo                String? // owner/name
+  branch              String?
+  workdir             String? // absolute working folder
+  repoRoot            String? // absolute repo root
+  folder              String? // workdir relative to repo root, "." for root
+  startSha            String?
+  localCommits        String? // JSON array of SHAs committed locally since startSha (from the wrapper)
+  startedAt           DateTime        @default(now())
+  lastHeartbeatAt     DateTime        @default(now())
+  endedAt             DateTime?
+  exitCode            Int?
+  githubUrl           String?
+  githubDefaultBranch String?
+  githubPrivate       Boolean?
+  githubSyncedAt      DateTime?
+  githubError         String?
+  files               FileTouch[]
+  events              SessionEvent[]
+  commits             SessionCommit[]
+
+  @@index([lastHeartbeatAt])
+  @@index([repo])
+}
+
+/// A file a session changed. One row per (session, path, source).
+model FileTouch {
+  id          String   @id @default(cuid())
+  sessionId   String
+  session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  path        String // repo-relative when inside the repo, else absolute
+  source      String // "git" (working-tree diff), "hook" (agent tool event), "github" (pushed commit)
+  changeKind  String? // added | modified | deleted | renamed
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  @@unique([sessionId, path, source])
+}
+
+/// Ingested lifecycle and tool events (start, heartbeat, end, command, file_edit).
+model SessionEvent {
+  id        String   @id @default(cuid())
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  at        DateTime @default(now())
+  kind      String
+  tool      String?
+  summary   String?
+  data      String? // JSON
+
+  @@index([sessionId, at])
+}
+
+/// Commits GitHub reports on the session's branch during the session window.
+model SessionCommit {
+  id         String   @id @default(cuid())
+  sessionId  String
+  session    Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sha        String
+  message    String
+  authoredAt DateTime
+  url        String
+  files      String // JSON array of { path, status }
+
+  @@unique([sessionId, sha])
+}

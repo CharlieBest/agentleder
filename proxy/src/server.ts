@@ -5,7 +5,10 @@
 
 import "./env";
 import http from "node:http";
-import { computeCostUsd, getDb, type NormalizedUsage } from "@agentledger/shared";
+import {
+  applyIngestEvent, computeCostUsd, getDb, parseIngestEvent, recordClaudeCodeHook, syncSessionGitHub,
+  touchSessionFromRequest, type NormalizedUsage,
+} from "@agentledger/shared";
 import { forwardToAnthropic } from "./providers/anthropic";
 import { SseUsageParser, usageFromJsonBody } from "./providers/anthropic-usage";
 import { parseTarget } from "./tags";
@@ -43,6 +46,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   }
 
   const body = await readBody(req);
+
+  if (target.pathAndQuery.startsWith("/__agentledger/")) {
+    await handleIngest(method, target.pathAndQuery, body, req.headers, res);
+    return;
+  }
+
   const billable = isBillable(method, target.pathAndQuery);
   const abort = new AbortController();
   res.on("close", () => {
@@ -108,6 +117,14 @@ async function logRequest(r: {
   status: number | null; streamed: boolean; requestId: string | null; error: string | null;
   usage: NormalizedUsage | null; durationMs: number;
 }): Promise<void> {
+  if (r.sessionTag) {
+    try {
+      await touchSessionFromRequest(r.sessionTag, r.repoTag, r.userAgent);
+      maybeSyncGitHub(r.sessionTag);
+    } catch (e) {
+      console.error("[agentledger] failed to update session:", (e as Error).message);
+    }
+  }
   const u = r.usage;
   // A failed request that reports no model and no tokens produced nothing billable.
   const noUsage = !u || (!u.model && u.inputTokens === 0 && u.outputTokens === 0);
@@ -151,6 +168,60 @@ async function logRequest(r: {
   } catch (e) {
     console.error("[agentledger] failed to log request:", (e as Error).message);
   }
+}
+
+// ---- Local event ingest --------------------------------------------------------------
+//   POST /__agentledger/events               wrapper lifecycle: session.start | session.heartbeat | session.end
+//   POST /__agentledger/hooks/claude-code    Claude Code HTTP hook (PostToolUse) payloads
+
+function json(res: http.ServerResponse, status: number, obj: unknown) {
+  res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(obj));
+}
+
+async function handleIngest(method: string, p: string, body: Buffer, headers: http.IncomingHttpHeaders, res: http.ServerResponse) {
+  if (method !== "POST") return json(res, 405, { error: "POST only" });
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body.toString("utf8") || "null");
+  } catch {
+    return json(res, 400, { error: "invalid JSON" });
+  }
+  try {
+    if (p === "/__agentledger/events") {
+      const ev = parseIngestEvent(parsed);
+      if (typeof ev === "string") return json(res, 400, { error: ev });
+      const id = await applyIngestEvent(ev);
+      if (ev.type !== "session.heartbeat") lastSync.delete(id); // force a sync at start and end
+      maybeSyncGitHub(id);
+      return json(res, 200, { ok: true, sessionId: id });
+    }
+    if (p === "/__agentledger/hooks/claude-code") {
+      const h = headers["x-agentledger-session"];
+      const r = await recordClaudeCodeHook(parsed, (Array.isArray(h) ? h[0] : h)?.trim() || null);
+      // Hooks treat a 2xx empty body as success; never block the agent on our account.
+      if (typeof r === "string") console.error("[agentledger] hook ignored:", r);
+      res.writeHead(200).end();
+      return;
+    }
+    return json(res, 404, { error: "unknown endpoint" });
+  } catch (e) {
+    console.error("[agentledger] ingest error:", (e as Error).message);
+    return json(res, 500, { error: "ingest failed" });
+  }
+}
+
+// GitHub sync: at session start/end, and at most every 5 minutes while a session is active.
+const lastSync = new Map<string, number>();
+const syncing = new Set<string>();
+function maybeSyncGitHub(sessionId: string) {
+  if (!process.env.GITHUB_TOKEN || syncing.has(sessionId)) return;
+  const last = lastSync.get(sessionId) ?? 0;
+  if (Date.now() - last < 5 * 60_000) return;
+  lastSync.set(sessionId, Date.now());
+  syncing.add(sessionId);
+  syncSessionGitHub(sessionId)
+    .then((r) => { if (!r.ok) console.error(`[agentledger] github sync ${sessionId}: ${r.error}`); })
+    .finally(() => syncing.delete(sessionId));
 }
 
 const server = http.createServer((req, res) => {

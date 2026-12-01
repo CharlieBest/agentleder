@@ -13,4 +13,4 @@ export function getDb(): PrismaClient {
   return globalForPrisma.__agentledgerPrisma;
 }
 
-export type { ApiRequest } from "./generated/prisma/client";
+export type { ApiRequest, Session, FileTouch, SessionEvent, SessionCommit } from "./generated/prisma/client";
