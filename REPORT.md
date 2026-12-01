@@ -168,3 +168,36 @@ I exported the PDF for `CharlieBest/agentleder` covering four sessions recorded 
 ### Test manually
 1. After a real Claude Code session, open `/report`, pick the repo and today, and download the PDF. Would you send it to a client as-is?
 2. Pick a range with many sessions and check it's still one page, with the "Plus N smaller sessions" line.
+
+## Phase 5: Ship (2026-12-01)
+
+### Built
+- **README** with a 5-minute setup: install, two env vars, `npm start`, `agentledger run -- claude`, look. It also covers optional Claude Code hooks, demo mode, guardrails, how it works, commands, troubleshooting and caveats, with screenshots and a sample PDF made from demo data (`docs/`).
+- **`npm run setup`**: npm install, then creates `.env` from `.env.example` and the database.
+- **`npm start`**: one command for the proxy and dashboard, with prefixed output. Ctrl-C stops both. It re-applies the DB schema on every start, so a `git pull` with schema changes just works.
+- **`npm run demo`**: a separate `data/demo.db` seeded with about 44 fake sessions across 3 repos and 3 agents over 14 days, with 2 live sessions that keep making requests and a historic block. A demo banner appears on every page. No API key needed.
+- **`npm run seed`**: the same fake data in the current DB (replaces its contents).
+- **`.env.example`** documents every variable, including the agent-side and internal ones.
+- **`config/pricing.json`** is the pricing config (since Phase 1).
+
+### Definition of done, verified here
+From a **fresh clone into an empty folder**:
+- `npm run setup` took **23 s** (warm npm cache).
+- `npm start` brought both servers up in **6 s**.
+- `agentledger run -- <agent>` in a separate git repo showed the session on the dashboard with its repo (`acme/client-site`), folder, files touched (`src/invoice.ts`, `README.md`) and cost.
+- `/report/pdf` returned a **1-page** PDF.
+
+The model API in this run was a local mock of Anthropic's documented responses, the same as in every phase.
+
+### Uncertain / not verified (please test)
+- **No real Anthropic or Claude Code run anywhere in this build**: this environment has no API key. Costs were checked against hand calculations from the official pricing page, but the first real session is the true acceptance test.
+- How Claude Code behaves with a `/t/<session>/<repo>` base URL path, and how it displays the proxy's 400 block message.
+- Claude Code signed in with a Pro or Max subscription instead of an API key (see README, "Good to know").
+- GitHub sync with your own fine-grained token (tested with this environment's GitHub credential).
+- Untested on macOS and Windows (built and tested on Linux, Node 22).
+
+### What to test manually, in order
+1. `npm run demo`, then click through Activity, Spend, Report and Download PDF.
+2. Follow the README's 5-minute setup with a real API key, then run one Claude Code task through `agentledger run -- claude`. Check that the session shows repo, folder, files and cost, compare the cost with the Anthropic Console, and export the PDF.
+3. Set the ceiling just above current spend and confirm the next Claude Code request is blocked with your agent and repo named.
+4. Install the hooks (`agentledger hooks`) and confirm commands appear in the report.

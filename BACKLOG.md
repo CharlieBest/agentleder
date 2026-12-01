@@ -17,3 +17,6 @@ Deferred ideas. Not in v1 unless a phase requires it.
 - Report branding (logo, client name, custom footer) — v1 explicitly has none.
 - Multi-page "full detail" PDF variant.
 - Non-Latin characters in the PDF (standard Helvetica is WinAnsi-only; others are shown as "?"). Embed a Unicode font.
+- Production build mode for the dashboard (`next build` + `next start`) as an option.
+- Windows: the wrapper and scripts are written to work, but they're untested there.
+- A packaged CLI (`npx agentledger`) instead of `node ~/agentledger/bin/agentledger.mjs` or `npm link`.

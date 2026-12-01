@@ -35,3 +35,7 @@ Choices with no obvious answer, one line of reasoning each.
 - **Report language is plain English** ("Claude Code worked in the packages/billing folder for 42 min: 3 files changed, 2 commands run, 1 commit saved. Cost £0.84."); file paths and commands appear in small type as supporting detail.
 - **Local commits recorded from the wrapper with their subject line**, so the report lists work that hasn't been pushed yet; GitHub sync adds the link once it is.
 - **A session is in a report if it overlaps the date range** (started before the end, last active after the start).
+- **`npm start` runs the dashboard with `next dev`, not a production build.** Starts in seconds with no build step for a local tool; the dev indicator is turned off.
+- **Demo mode uses its own `data/demo.db` and sets the reset day to the start of the fake history.** Real data is never touched, and the Spend page looks complete on any date.
+- **Seed data is priced by the real pricing code.** Demo numbers are internally consistent with what a real session would show.
+- **Scripts load `.env` without overriding variables already in the shell.** So `ANTHROPIC_UPSTREAM_URL=... npm start` works for testing.
