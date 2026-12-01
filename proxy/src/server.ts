@@ -82,6 +82,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   let streamed = false;
   let requestId: string | null = null;
   let error: string | null = null;
+  let sse: SseUsageParser | null = null;
 
   try {
     const up = await forwardToAnthropic({
@@ -96,7 +97,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     requestId = up.requestId;
     res.writeHead(up.status, up.headers);
 
-    const sse = up.isEventStream ? new SseUsageParser() : null;
+    sse = up.isEventStream ? new SseUsageParser() : null;
     const jsonChunks: Buffer[] = [];
     const decoder = new TextDecoder();
     for await (const chunk of up.body) {
@@ -117,6 +118,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     }
   } catch (e) {
     error = abort.signal.aborted ? "client disconnected" : (e as Error).message;
+    // A stream cut off midway was still billed for what was generated: keep the usage seen so far
+    // (message_start carries input + cache tokens; message_delta the output so far).
+    if (billable && sse) {
+      sse.end();
+      if (sse.usage.model) usage = sse.usage;
+    }
     if (!res.headersSent) {
       res.writeHead(502, { "content-type": "application/json" });
       res.end(JSON.stringify({ type: "error", error: { type: "agentledger_proxy_error", message: error } }));
@@ -303,6 +310,11 @@ const server = http.createServer((req, res) => {
     if (!res.headersSent) res.writeHead(500).end();
   });
 });
+
+// WAL lets the dashboard read while the proxy writes, without "database is locked" stalls.
+getDb()
+  .$queryRawUnsafe("PRAGMA journal_mode=WAL")
+  .catch((e: Error) => console.error("[agentledger] could not enable WAL:", e.message));
 
 server.listen(PORT, HOST, () => {
   console.log(`[agentledger] proxy listening on http://${HOST}:${PORT}`);

@@ -39,3 +39,5 @@ Choices with no obvious answer, one line of reasoning each.
 - **Demo mode uses its own `data/demo.db` and sets the reset day to the start of the fake history.** Real data is never touched, and the Spend page looks complete on any date.
 - **Seed data is priced by the real pricing code.** Demo numbers are internally consistent with what a real session would show.
 - **Scripts load `.env` without overriding variables already in the shell.** So `ANTHROPIC_UPSTREAM_URL=... npm start` works for testing.
+- **An interrupted stream is logged with the usage seen before the cut-off.** Anthropic bills tokens already processed; logging $0 would under-report. Output tokens generated after the last `message_delta` the proxy saw can't be known, so this can still slightly under-count.
+- **SQLite runs in WAL mode (set by the proxy at start).** The dashboard reads while the proxy writes, without lock stalls.
