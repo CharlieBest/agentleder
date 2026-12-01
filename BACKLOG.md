@@ -7,3 +7,7 @@ Deferred ideas. Not in v1 unless a phase requires it.
 - Live FX rate for GBP display (currently a manual number in `config/pricing.json`).
 - Pricing-page change detection (warn when `config/pricing.json` is older than N days).
 - `npm audit` flags a ReDoS in `effect`, pulled in by the Prisma 7 CLI (dev tooling only, not the runtime path). Revisit when Prisma ships a fix.
+- Two agents in the same working tree at once: git-based files-touched can't tell them apart (hook-sourced files can). Consider `git worktree` guidance or per-agent attribution.
+- Session detail: "Sync from GitHub now" button (web currently doesn't hold the token).
+- Read GitHub commit file lists past the first 300 files (paginated).
+- Hooks for other harnesses (Cursor, Aider, Codex CLI) once their hook payloads are documented.

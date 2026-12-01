@@ -15,3 +15,12 @@ Choices with no obvious answer, one line of reasoning each.
 - **TypeScript 5.9, not 7.0.** Next.js 16 tooling is proven on 5.x; 7.0 (native compiler) is days old.
 - **npm workspaces, no build step for `/shared`.** `tsx` (proxy) and Next `transpilePackages` (web) consume the TS source directly.
 - **Pricing file is re-read when its mtime changes.** Price updates take effect without restarting the proxy.
+- **`agentledger run -- <agent>` wrapper for session facts.** The proxy only sees HTTP; repo root, branch, working folder, start commit and exit code are only knowable where the agent runs.
+- **Files touched = git diff against the start commit, ignoring files already dirty at start unless they change again.** Works for any agent with no integration; hooks add precision but aren't required.
+- **Claude Code integration as an HTTP hook, not a script.** Claude Code POSTs PostToolUse payloads straight to the proxy, so there's nothing to install and no shell parsing.
+- **Hook events record shell commands now, shown in Phase 4.** It's the only source for "which commands ran"; capturing it costs one row per command.
+- **GitHub commits filtered by the wrapper's local commit list.** Without it, a teammate's push to the same branch in the same hour would be attributed to the agent.
+- **GitHub calls made by the proxy (session start/end + every 5 min while active), not the web app.** One process owns the token, and syncs happen without anyone opening the page.
+- **GitHub contract read from GitHub's official OpenAPI description (@octokit/openapi 24.0.0).** docs.github.com was unreachable from the build environment; the spec is the same source the docs are generated from, and live responses confirmed the API version and permissions.
+- **A request whose session tag has no session row creates one.** Plain `ANTHROPIC_BASE_URL` users still get Panel 1, just without folder/branch/files.
+- **Liveness: live = heartbeat in last 2 min, idle = no heartbeat but not ended, ended = wrapper reported exit.**

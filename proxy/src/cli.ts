@@ -73,7 +73,7 @@ async function cmdRun(argv: string[]) {
   if (info) baseline = await takeBaseline(info.repoRoot, info.headSha);
 
   await post({
-    type: "session.start", sessionId, agent, harness: command[0], repo, branch: info?.branch ?? undefined,
+    type: "session.start", sessionId, agent, repo, branch: info?.branch ?? undefined,
     workdir: cwd, repoRoot: info?.repoRoot, startSha: info?.headSha ?? undefined,
   });
 

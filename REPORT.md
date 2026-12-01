@@ -59,3 +59,50 @@ curl -s "$ANTHROPIC_BASE_URL/v1/messages" -H "x-api-key: $ANTHROPIC_API_KEY" -H 
 1. The real-API request above: confirm that the cost matches the Anthropic Console for that request.
 2. A Claude Code session with streaming and prompt caching: cache read/write columns should be non-zero after the first turn.
 3. Edit a price in `config/pricing.json` while the proxy is running: the next request should use it.
+
+## Phase 2: Correlation (2026-12-01)
+
+### Built
+- **Session tagging:** `agentledger run -- <agent>` (`bin/agentledger.mjs`). It creates or uses `AGENT_SESSION`, points `ANTHROPIC_BASE_URL` at the proxy, and records repo (from the `origin` remote), branch, working folder relative to the repo root, start commit and exit code. It sends a heartbeat every 15s. If you set `ANTHROPIC_BASE_URL` yourself without the wrapper, the session still appears: it's created from the request tags.
+- **Files touched**, from three sources merged into one list per session:
+  - *git diff*: the working tree compared with the start commit, plus untracked files. Files that were already modified at start only count if they change again.
+  - *agent edit*: Claude Code hooks report each Write/Edit and shell command. Run `agentledger hooks` for the settings to paste.
+  - *pushed commit*: commits GitHub reports on the session's branch, limited to commits this session actually made.
+- **GitHub (read-only token):** `shared/src/github/activity.ts` is the only GitHub module. It has one exported function and a typed result, and reads repo, branch, commits and their files. The proxy syncs at session start, at session end, and every 5 minutes while a session is active.
+- **Local event ingest** on the proxy: `POST /__agentledger/events` (wrapper start, heartbeat and end) and `POST /__agentledger/hooks/claude-code`.
+- **Panel 1** at `/`: sessions grouped by repo. Each row shows status (live, idle, ended), agent and harness, branch and folder, start time, last heartbeat, files touched, tokens and cost in USD and £. You can filter by agent and by time window (1h, 24h, 7d, 30d, all).
+- **Session detail** at `/sessions/<id>`: all the session's facts, files touched with their source, GitHub commits and per-request costs. The requests list moved to `/requests`.
+- 3 new tests cover the git snapshot logic in a temporary repo and remote URL parsing, bringing the total to 15.
+
+### Acceptance, verified here
+`agentledger run --agent claude-code --session accept-1 -- <fake agent>` ran in `packages/billing` of a repo whose origin is `CharlieBest/agentleder`. The fake agent made a streamed opus request and a sonnet request through the proxy (against a mock Anthropic), wrote two files, sent Claude Code-style hook events, ran a command and committed. The session page shows all of this together:
+- repo `CharlieBest/agentleder` (synced from the real GitHub API), branch `main`, folder `packages/billing`
+- 2 files touched (from both git diff and agent edit), 1 command, exit 0
+- cost **$0.0450**, which matches hand calculation: $0.0448 + $0.00017
+
+### Skipped
+- Commands are captured but only counted on the session page; the full command list belongs to the Phase 4 report.
+- There's no "sync GitHub now" button (in BACKLOG).
+
+### Uncertain
+- **GitHub docs:** docs.github.com was unreachable from this environment. I implemented the calls from GitHub's official OpenAPI spec and checked them against live API responses: API version 2022-11-28, permissions `metadata=read` and `contents=read`. The links in the code comments point to the canonical docs pages, but I haven't read those pages.
+- **GitHub token:** syncing was tested with this environment's GitHub credential, not a fine-grained personal access token. Please test with your own read-only token.
+- **Claude Code hooks:** tested by sending payloads shaped like the documented ones, not from a real Claude Code session.
+- **Two agents in one working tree:** git-based files touched can't tell them apart (in BACKLOG).
+
+### Run it (real agent)
+After `npm run setup`, put a read-only `GITHUB_TOKEN` in `.env` (see `.env.example`), then start the proxy and web as in Phase 1. Then, in the repo you want to work on:
+```bash
+node /path/to/agentleder/bin/agentledger.mjs hooks
+```
+Paste that output into `.claude/settings.local.json` (or `~/.claude/settings.json`). Then:
+```bash
+node /path/to/agentleder/bin/agentledger.mjs run -- claude
+```
+Optional: run `npm link` in the AgentLedger checkout so the command is just `agentledger run -- claude`.
+
+### Test manually
+1. A real Claude Code session under `agentledger run` should show repo, branch, folder, live status and growing files on http://127.0.0.1:3000, and turn "ended" when you exit.
+2. With the hooks installed, edits and `Bash` commands should appear as "agent edit" on the session page.
+3. Push a commit during a session: within 5 minutes, or at exit, it should appear under "Commits on GitHub".
+4. Start one session in a subfolder and check the folder column.
