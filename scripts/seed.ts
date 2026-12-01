@@ -140,7 +140,11 @@ export async function seed({ days = 14, sessionsPerDay = 3, liveSessions = 2, se
     for (const f of files) {
       const kind = r() < 0.2 ? "added" : "modified";
       await db.fileTouch.create({ data: { sessionId: id, path: f, source: "git", changeKind: kind, firstSeenAt: start, lastSeenAt: lastBeat } });
-      if (a.agent === "claude-code") await db.fileTouch.create({ data: { sessionId: id, path: f, source: "hook", changeKind: kind, firstSeenAt: start, lastSeenAt: lastBeat } });
+      if (a.agent === "claude-code") {
+        await db.fileTouch.create({ data: { sessionId: id, path: f, source: "hook", changeKind: kind, firstSeenAt: start, lastSeenAt: lastBeat } });
+        const at = new Date(start.getTime() + r() * (lastBeat.getTime() - start.getTime()));
+        await db.sessionEvent.create({ data: { sessionId: id, kind: "file_edit", tool: kind === "added" ? "Write" : "Edit", at, summary: f } });
+      }
     }
     if (a.agent === "claude-code") {
       for (let k = 0, nc = int(2, 9); k < nc; k++) {
